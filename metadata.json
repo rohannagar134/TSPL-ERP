@@ -1,0 +1,6 @@
+{
+  "name": "AttritionLens: HR Attrition Story Desk",
+  "description": "Executive HR attrition storytelling workbench turning workforce exit records into Context, Insight, and Recommended Action.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

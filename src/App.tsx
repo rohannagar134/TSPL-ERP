@@ -1,0 +1,481 @@
+import React, { useMemo, useRef, useState } from 'react';
+import { AlertCircle, RotateCcw, Upload } from 'lucide-react';
+import { AttritionCharts } from './components/AttritionCharts';
+import { DataExportDesk } from './components/DataExportDesk';
+import { DecisionsTriagePanel } from './components/DecisionsTriagePanel';
+import { StoryDesk } from './components/StoryDesk';
+import { DEFAULT_HR_DATASET } from './data/defaultDataset';
+import {
+  DatasetMeta,
+  EmployeeRecord,
+  ExitTypeScopeFilter,
+  FilterState,
+  PerformanceTierFilter,
+} from './types/hr';
+import {
+  buildCohortTriagePayload,
+  computeKpis,
+  computeScopeLabel,
+  filterEmployees,
+  generateStoryNarrative,
+} from './utils/analytics';
+import { parseHrDatasetFile } from './utils/excelParser';
+
+const INITIAL_FILTERS: FilterState = {
+  department: 'All',
+  jobLevel: 'All',
+  location: 'All',
+  workMode: 'All',
+  performanceTier: 'All',
+  exitTypeScope: 'All',
+};
+
+const INITIAL_META: DatasetMeta = {
+  fileName: 'HR_Attrition_Dataset.xlsx (Built-in)',
+  sourceType: 'builtin',
+  totalRecords: DEFAULT_HR_DATASET.length,
+  dateRangeLabel: '1 Apr 2025 – 31 Mar 2026',
+  loadedAt: 'Preloaded',
+};
+
+export default function App() {
+  const [records, setRecords] = useState<EmployeeRecord[]>(DEFAULT_HR_DATASET);
+  const [datasetMeta, setDatasetMeta] = useState<DatasetMeta>(INITIAL_META);
+  const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const filterOptions = useMemo(() => {
+    const depts = Array.from(new Set(records.map((r) => r.Department))).sort();
+    const levels = Array.from(new Set(records.map((r) => r.Job_Level))).sort();
+    const locations = Array.from(new Set(records.map((r) => r.Location))).sort();
+    const workModes = Array.from(new Set(records.map((r) => r.Work_Mode))).sort();
+    return { depts, levels, locations, workModes };
+  }, [records]);
+
+  const filtered = useMemo(() => filterEmployees(records, filters), [records, filters]);
+
+  const kpis = useMemo(
+    () => computeKpis(filtered, records, filters.exitTypeScope),
+    [filtered, records, filters.exitTypeScope]
+  );
+
+  const scopeLabel = useMemo(() => computeScopeLabel(filters), [filters]);
+
+  const story = useMemo(
+    () => generateStoryNarrative(filtered, records, filters, datasetMeta.dateRangeLabel),
+    [filtered, records, filters, datasetMeta.dateRangeLabel]
+  );
+
+  const cohortPayload = useMemo(
+    () => buildCohortTriagePayload(filtered, filters),
+    [filtered, filters]
+  );
+
+  const hasActiveFilter =
+    filters.department !== 'All' ||
+    filters.jobLevel !== 'All' ||
+    filters.location !== 'All' ||
+    filters.workMode !== 'All' ||
+    filters.performanceTier !== 'All' ||
+    filters.exitTypeScope !== 'All';
+
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploading(true);
+    setUploadError(null);
+    setUploadNotice(null);
+    try {
+      const parsed = await parseHrDatasetFile(file);
+      setRecords(parsed.records);
+      setDatasetMeta({
+        fileName: file.name,
+        sourceType: 'uploaded',
+        totalRecords: parsed.records.length,
+        dateRangeLabel: parsed.dateRangeLabel,
+        loadedAt: new Date().toLocaleTimeString(),
+      });
+      setFilters(INITIAL_FILTERS);
+      if (parsed.warnings.length > 0) {
+        setUploadNotice(parsed.warnings.join(' '));
+      } else {
+        setUploadNotice(
+          `Loaded ${parsed.records.length.toLocaleString()} employee records from ${file.name}.`
+        );
+      }
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Unable to parse the selected Excel/CSV file.'
+      );
+    } finally {
+      setIsUploading(false);
+      e.target.value = '';
+    }
+  }
+
+  function resetToBuiltIn() {
+    setRecords(DEFAULT_HR_DATASET);
+    setDatasetMeta(INITIAL_META);
+    setFilters(INITIAL_FILTERS);
+    setUploadError(null);
+    setUploadNotice(null);
+  }
+
+  const deltaBaseline = Number((kpis.attritionRate - kpis.baselineAttritionRate).toFixed(1));
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+      {/* Hidden Excel/CSV File Input */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".xlsx,.xls,.csv"
+        onChange={handleFileChange}
+        className="hidden"
+        aria-label="Upload HR Attrition Excel or CSV dataset"
+      />
+
+      {/* Strict 3-Zone Top Bar */}
+      <header className="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
+          <a
+            href="#top"
+            className="text-lg font-display font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
+          >
+            AttritionLens
+          </a>
+
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
+            <a
+              href="#story"
+              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
+            >
+              Story Brief
+            </a>
+            <a
+              href="#analytics"
+              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
+            >
+              Analytics
+            </a>
+            <a
+              href="#triage"
+              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
+            >
+              Policy Triage
+            </a>
+            <a
+              href="#export"
+              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
+            >
+              Data &amp; Export
+            </a>
+          </nav>
+
+          <div className="shrink-0">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isUploading}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              {isUploading ? 'Parsing...' : 'Upload Dataset'}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content Canvas */}
+      <main id="top" className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-7 space-y-8">
+        {/* Desk Title & Inline Unboxed Dataset Metadata */}
+        <section className="space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+            <div className="space-y-1.5">
+              <h1 className="text-2xl sm:text-3xl font-display font-bold tracking-tight text-slate-900">
+                HR Attrition Story Desk
+              </h1>
+              <p className="text-sm sm:text-[15px] text-slate-600 max-w-2xl">
+                Interactive workforce exit storytelling for HR leadership: who is leaving, from where, why, and what to do first.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500">
+              <span className="font-medium text-slate-800">{datasetMeta.fileName}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono tabular-nums">
+                {datasetMeta.totalRecords.toLocaleString()} records
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>{datasetMeta.dateRangeLabel}</span>
+              {datasetMeta.sourceType === 'uploaded' && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    onClick={resetToBuiltIn}
+                    className="text-blue-700 hover:underline font-medium cursor-pointer"
+                  >
+                    Restore Built-in 1,200
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          {uploadError && (
+            <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-lg flex items-start gap-2.5 text-xs text-rose-800 no-print">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+              <div>
+                <p className="font-semibold">Dataset Upload Failed</p>
+                <p className="mt-0.5">{uploadError}</p>
+              </div>
+            </div>
+          )}
+
+          {uploadNotice && (
+            <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg flex items-center justify-between gap-3 text-xs text-blue-900 no-print">
+              <span>{uploadNotice}</span>
+              <button
+                type="button"
+                onClick={() => setUploadNotice(null)}
+                className="text-blue-700 font-medium hover:underline shrink-0 cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          {/* Interactive Filter Toolbar */}
+          <div className="bg-white border border-slate-200 rounded-xl p-4 no-print">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+              <label className="block text-xs">
+                <span className="block font-medium text-slate-600 mb-1">Department</span>
+                <select
+                  value={filters.department}
+                  onChange={(e) =>
+                    setFilters((prev) => ({ ...prev, department: e.target.value }))
+                  }
+                  className="w-full px-3 py-2 text-xs font-medium text-slate-900 bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                >
+                  <option value="All">All Departments</option>
+                  {filterOptions.depts.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block text-xs">
+                <span className="block font-medium text-slate-600 mb-1">Job Level</span>
+                <select
+                  value={filters.jobLevel}
+                  onChange={(e) =>
+                    setFilters((prev) => ({ ...prev, jobLevel: e.target.value }))
+                  }
+                  className="w-full px-3 py-2 text-xs font-medium text-slate-900 bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                >
+                  <option value="All">All Job Levels</option>
+                  {filterOptions.levels.map((l) => (
+                    <option key={l} value={l}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block text-xs">
+                <span className="block font-medium text-slate-600 mb-1">Location</span>
+                <select
+                  value={filters.location}
+                  onChange={(e) =>
+                    setFilters((prev) => ({ ...prev, location: e.target.value }))
+                  }
+                  className="w-full px-3 py-2 text-xs font-medium text-slate-900 bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                >
+                  <option value="All">All Locations</option>
+                  {filterOptions.locations.map((loc) => (
+                    <option key={loc} value={loc}>
+                      {loc}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block text-xs">
+                <span className="block font-medium text-slate-600 mb-1">Work Mode</span>
+                <select
+                  value={filters.workMode}
+                  onChange={(e) =>
+                    setFilters((prev) => ({ ...prev, workMode: e.target.value }))
+                  }
+                  className="w-full px-3 py-2 text-xs font-medium text-slate-900 bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                >
+                  <option value="All">All Modes</option>
+                  {filterOptions.workModes.map((wm) => (
+                    <option key={wm} value={wm}>
+                      {wm}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block text-xs">
+                <span className="block font-medium text-slate-600 mb-1">Performance</span>
+                <select
+                  value={filters.performanceTier}
+                  onChange={(e) =>
+                    setFilters((prev) => ({
+                      ...prev,
+                      performanceTier: e.target.value as PerformanceTierFilter,
+                    }))
+                  }
+                  className="w-full px-3 py-2 text-xs font-medium text-slate-900 bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                >
+                  <option value="All">All Ratings (1–5)</option>
+                  <option value="Strong (4-5)">Strong Performers (4–5)</option>
+                  <option value="Core (3)">Core Performers (3)</option>
+                  <option value="Developing (1-2)">Developing (1–2)</option>
+                </select>
+              </label>
+
+              <div className="flex flex-col gap-1">
+                <span className="block text-xs font-medium text-slate-600">Exit Scope</span>
+                <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+                  {(['All', 'Voluntary', 'Involuntary'] as ExitTypeScopeFilter[]).map((scope) => (
+                    <button
+                      key={scope}
+                      type="button"
+                      onClick={() =>
+                        setFilters((prev) => ({ ...prev, exitTypeScope: scope }))
+                      }
+                      className={`flex-1 px-2 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                        filters.exitTypeScope === scope
+                          ? 'bg-white text-slate-900 shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {scope === 'All' ? 'All' : scope === 'Voluntary' ? 'Vol' : 'Invol'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {hasActiveFilter && (
+              <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-slate-600">
+                  Active filter: <strong className="text-slate-900">{scopeLabel}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setFilters(INITIAL_FILTERS)}
+                  className="inline-flex items-center gap-1.5 text-blue-700 hover:text-blue-900 font-medium cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Reset All Filters
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Full-Width 4-Column KPI Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white border border-slate-200 rounded-xl p-5 print-break-inside-avoid">
+              <p className="text-xs font-medium text-slate-500">Headcount</p>
+              <p className="text-3xl font-mono font-bold tabular-nums text-slate-900 mt-1.5">
+                {kpis.headcount.toLocaleString()}
+              </p>
+              <p className="text-xs text-slate-500 mt-2 font-mono tabular-nums">
+                {kpis.activeCount.toLocaleString()} active · {kpis.exits.toLocaleString()} exited
+              </p>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-xl p-5 print-break-inside-avoid">
+              <p className="text-xs font-medium text-slate-500">Total Exits</p>
+              <p className="text-3xl font-mono font-bold tabular-nums text-slate-900 mt-1.5">
+                {kpis.exits.toLocaleString()}
+              </p>
+              <p className="text-xs text-slate-600 mt-2 font-mono tabular-nums">
+                <span className="font-semibold text-blue-700">{kpis.voluntarySharePct}% voluntary</span>{' '}
+                ({kpis.voluntaryExits}) · {kpis.involuntaryExits} invol.
+              </p>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-xl p-5 print-break-inside-avoid">
+              <p className="text-xs font-medium text-slate-500">Attrition Rate</p>
+              <p
+                className={`text-3xl font-mono font-bold tabular-nums mt-1.5 ${
+                  kpis.attritionRate > kpis.baselineAttritionRate
+                    ? 'text-rose-700'
+                    : 'text-slate-900'
+                }`}
+              >
+                {kpis.attritionRate}%
+              </p>
+              <p className="text-xs text-slate-500 mt-2 font-mono tabular-nums">
+                Org baseline {kpis.baselineAttritionRate}% ·{' '}
+                <span
+                  className={
+                    deltaBaseline > 0
+                      ? 'text-rose-700 font-medium'
+                      : deltaBaseline < 0
+                      ? 'text-emerald-700 font-medium'
+                      : 'text-slate-600'
+                  }
+                >
+                  {deltaBaseline > 0 ? `+${deltaBaseline}` : deltaBaseline} pp
+                </span>
+              </p>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-xl p-5 print-break-inside-avoid">
+              <p className="text-xs font-medium text-slate-500">Avg. Tenure of Leavers</p>
+              <p className="text-3xl font-mono font-bold tabular-nums text-slate-900 mt-1.5">
+                {kpis.avgTenureLeavers} <span className="text-lg font-normal text-slate-500">yrs</span>
+              </p>
+              <p className="text-xs text-slate-500 mt-2 font-mono tabular-nums">
+                Rating 4–5 exit rate:{' '}
+                <strong className="text-slate-800">{kpis.highPerformerAttritionRate}%</strong>
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Story Desk (Context -> Insight -> Action + 5 Business Questions) */}
+        <StoryDesk story={story} scopeLabel={scopeLabel} />
+
+        {/* 4 Distinct Chart Visuals */}
+        <AttritionCharts filtered={filtered} filters={filters} kpis={kpis} />
+
+        {/* Gemini Decision 1 Calibrated Policy Triage */}
+        <DecisionsTriagePanel cohortPayload={cohortPayload} />
+
+        {/* Audit Table, Downloads & Make.com Human-Approved Webhook */}
+        <DataExportDesk
+          filtered={filtered}
+          allRecords={records}
+          filters={filters}
+          kpis={kpis}
+          story={story}
+          scopeLabel={scopeLabel}
+          dateRangeLabel={datasetMeta.dateRangeLabel}
+        />
+      </main>
+
+      <footer className="bg-white border-t border-slate-200 mt-10 no-print">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
+          <span>AttritionLens · HR Attrition Story Desk</span>
+          <span>
+            Reports cohort associations only, not proven single causes. Structural interventions only; never judge individuals by gender or age.
+          </span>
+        </div>
+      </footer>
+    </div>
+  );
+}
