@@ -20,6 +20,12 @@ import {
   generateStoryNarrative,
 } from './utils/analytics';
 import { parseHrDatasetBuffer, parseHrDatasetFile } from './utils/excelParser';
+import {
+  DEFAULT_RTDB_BASE_URL,
+  DEFAULT_RTDB_NODE,
+  fetchFromFirebaseRtdb,
+  pushDatasetToFirebaseRtdb,
+} from './utils/firebaseRtdb';
 
 const INITIAL_FILTERS: FilterState = {
   department: 'All',
@@ -31,12 +37,12 @@ const INITIAL_FILTERS: FilterState = {
 };
 
 const INITIAL_META: DatasetMeta = {
-  fileName: 'HR_Attrition_Dataset.xlsx',
-  sourceType: 'xlsx',
+  fileName: 'tspl-erp-56e82-default-rtdb.firebaseio.com',
+  sourceType: 'firebase',
   sheetName: 'Employee_Data',
   totalRecords: DEFAULT_HR_DATASET.length,
   dateRangeLabel: '1 Apr 2025 – 31 Mar 2026',
-  loadedAt: 'Loading Excel...',
+  loadedAt: 'Connecting Firebase...',
 };
 
 export default function App() {
@@ -45,6 +51,10 @@ export default function App() {
   const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  const [rtdbNotice, setRtdbNotice] = useState<string | null>(null);
+  const [rtdbBaseUrl, setRtdbBaseUrl] = useState<string>(DEFAULT_RTDB_BASE_URL);
+  const [rtdbNode, setRtdbNode] = useState<string>(DEFAULT_RTDB_NODE);
+  const [isSyncingRtdb, setIsSyncingRtdb] = useState<boolean>(false);
   const [isUploading, setIsUploading] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -66,7 +76,7 @@ export default function App() {
           sheetName: parsed.sheetName,
           totalRecords: parsed.records.length,
           dateRangeLabel: parsed.dateRangeLabel,
-          loadedAt: 'Live Excel',
+          loadedAt: 'Excel Fallback',
         });
         return;
       } catch {
@@ -79,12 +89,77 @@ export default function App() {
       sheetName: 'Employee_Data',
       totalRecords: DEFAULT_HR_DATASET.length,
       dateRangeLabel: '1 Apr 2025 – 31 Mar 2026',
-      loadedAt: 'Fallback',
+      loadedAt: 'Built-in Fallback',
     });
   }
 
+  async function loadFromFirebase(customBase?: string, customNode?: string) {
+    const base = customBase ?? rtdbBaseUrl;
+    const node = customNode ?? rtdbNode;
+    setIsSyncingRtdb(true);
+    const result = await fetchFromFirebaseRtdb(base, node);
+    setIsSyncingRtdb(false);
+
+    if (result.ok) {
+      setRecords(result.data.records);
+      setDatasetMeta({
+        fileName: `Firebase RTDB (${result.data.sheetName})`,
+        sourceType: 'firebase',
+        sheetName: result.data.sheetName,
+        totalRecords: result.data.records.length,
+        dateRangeLabel: result.data.dateRangeLabel,
+        loadedAt: 'Live Firebase',
+      });
+      setRtdbNotice(null);
+      return { ok: true as const, count: result.data.records.length, url: result.resolvedUrl };
+    }
+
+    setRtdbNotice(result.message);
+    return { ok: false as const, message: result.message };
+  }
+
+  async function pushCurrentToFirebase(customBase?: string, customNode?: string) {
+    const base = customBase ?? rtdbBaseUrl;
+    const node = customNode ?? rtdbNode;
+    setIsSyncingRtdb(true);
+    const res = await pushDatasetToFirebaseRtdb(records, base, node);
+    setIsSyncingRtdb(false);
+    if (res.ok) {
+      setRtdbNotice(null);
+      setDatasetMeta((prev) => ({
+        ...prev,
+        fileName: `Firebase RTDB (${node || 'Employee_Data'})`,
+        sourceType: 'firebase',
+        loadedAt: 'Synced to Firebase',
+      }));
+    }
+    return res;
+  }
+
   useEffect(() => {
-    void loadRepositoryWorkbook();
+    let active = true;
+    (async () => {
+      const rtdbRes = await fetchFromFirebaseRtdb(DEFAULT_RTDB_BASE_URL, '');
+      if (!active) return;
+      if (rtdbRes.ok) {
+        setRecords(rtdbRes.data.records);
+        setDatasetMeta({
+          fileName: `Firebase RTDB (${rtdbRes.data.sheetName})`,
+          sourceType: 'firebase',
+          sheetName: rtdbRes.data.sheetName,
+          totalRecords: rtdbRes.data.records.length,
+          dateRangeLabel: rtdbRes.data.dateRangeLabel,
+          loadedAt: 'Live Firebase',
+        });
+        setRtdbNotice(null);
+      } else {
+        setRtdbNotice(rtdbRes.message);
+        await loadRepositoryWorkbook();
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const filterOptions = useMemo(() => {
@@ -274,6 +349,32 @@ export default function App() {
               <div>
                 <p className="font-semibold">Dataset Upload Failed</p>
                 <p className="mt-0.5">{uploadError}</p>
+              </div>
+            </div>
+          )}
+
+          {rtdbNotice && (
+            <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900 no-print">
+              <div className="space-y-0.5">
+                <p className="font-semibold">Firebase RTDB Waiting for Access or Data (Showing Active Workbook Meanwhile)</p>
+                <p>{rtdbNotice}</p>
+              </div>
+              <div className="flex items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void loadFromFirebase()}
+                  disabled={isSyncingRtdb}
+                  className="px-3 py-1.5 font-semibold text-amber-950 bg-amber-100 hover:bg-amber-200 rounded-md transition-colors cursor-pointer"
+                >
+                  {isSyncingRtdb ? 'Checking...' : 'Retry Firebase'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRtdbNotice(null)}
+                  className="text-amber-800 hover:underline font-medium cursor-pointer"
+                >
+                  Dismiss
+                </button>
               </div>
             </div>
           )}
@@ -506,6 +607,13 @@ export default function App() {
           story={story}
           scopeLabel={scopeLabel}
           dateRangeLabel={datasetMeta.dateRangeLabel}
+          rtdbBaseUrl={rtdbBaseUrl}
+          rtdbNode={rtdbNode}
+          onRtdbBaseUrlChange={setRtdbBaseUrl}
+          onRtdbNodeChange={setRtdbNode}
+          onPullFirebase={loadFromFirebase}
+          onPushFirebase={pushCurrentToFirebase}
+          isSyncingRtdb={isSyncingRtdb}
         />
       </main>
 

@@ -1,12 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
+  Database,
   Download,
   FileSpreadsheet,
   FileText,
   Printer,
+  RefreshCw,
   Search,
   Send,
+  UploadCloud,
 } from 'lucide-react';
 import { EmployeeRecord, FilterState, KpiMetrics, StoryNarrative } from '../types/hr';
 import {
@@ -23,6 +26,19 @@ interface DataExportDeskProps {
   story: StoryNarrative;
   scopeLabel: string;
   dateRangeLabel: string;
+  rtdbBaseUrl: string;
+  rtdbNode: string;
+  onRtdbBaseUrlChange: (val: string) => void;
+  onRtdbNodeChange: (val: string) => void;
+  onPullFirebase: (
+    base?: string,
+    node?: string
+  ) => Promise<{ ok: true; count: number; url: string } | { ok: false; message: string }>;
+  onPushFirebase: (
+    base?: string,
+    node?: string
+  ) => Promise<{ ok: true; url: string; count: number } | { ok: false; message: string }>;
+  isSyncingRtdb: boolean;
 }
 
 const PAGE_SIZE = 12;
@@ -35,10 +51,21 @@ export const DataExportDesk: React.FC<DataExportDeskProps> = ({
   story,
   scopeLabel,
   dateRangeLabel,
+  rtdbBaseUrl,
+  rtdbNode,
+  onRtdbBaseUrlChange,
+  onRtdbNodeChange,
+  onPullFirebase,
+  onPushFirebase,
+  isSyncingRtdb,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [attritionView, setAttritionView] = useState<'All' | 'Yes' | 'No'>('Yes');
   const [page, setPage] = useState(1);
+  const [rtdbSyncFeedback, setRtdbSyncFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
 
   // Optional Make.com Human-in-the-Loop Retention Note State
   const [webhookUrl, setWebhookUrl] = useState('');
@@ -337,6 +364,113 @@ export const DataExportDesk: React.FC<DataExportDeskProps> = ({
             </button>
           </div>
         </div>
+      </div>
+
+      {/* Firebase Realtime Database Sync Panel */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
+              <Database className="w-4 h-4 text-blue-700" />
+              Firebase Realtime Database Dataset Sync
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Connect, pull live records, or upload the active Excel dataset directly into your Firebase RTDB node.
+            </p>
+          </div>
+          <span className="text-xs font-mono text-slate-500">
+            {allRecords.length.toLocaleString()} active rows
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          <label className="md:col-span-5 block text-xs">
+            <span className="block font-medium text-slate-700 mb-1">Firebase RTDB URL</span>
+            <input
+              type="url"
+              value={rtdbBaseUrl}
+              onChange={(e) => onRtdbBaseUrlChange(e.target.value)}
+              className="w-full px-3 py-2 text-xs font-mono text-slate-900 bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+            />
+          </label>
+          <label className="md:col-span-3 block text-xs">
+            <span className="block font-medium text-slate-700 mb-1">Node Path</span>
+            <input
+              type="text"
+              value={rtdbNode}
+              onChange={(e) => onRtdbNodeChange(e.target.value)}
+              placeholder="Employee_Data"
+              className="w-full px-3 py-2 text-xs font-mono text-slate-900 bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+            />
+          </label>
+          <div className="md:col-span-4 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={isSyncingRtdb}
+              onClick={async () => {
+                setRtdbSyncFeedback(null);
+                const res = await onPullFirebase(rtdbBaseUrl, rtdbNode);
+                if (res.ok) {
+                  setRtdbSyncFeedback({
+                    type: 'success',
+                    message: `Loaded ${res.count.toLocaleString()} live records from ${res.url}`,
+                  });
+                } else {
+                  setRtdbSyncFeedback({ type: 'error', message: res.message });
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncingRtdb ? 'animate-spin' : ''}`} />
+              Pull from Firebase
+            </button>
+            <button
+              type="button"
+              disabled={isSyncingRtdb || allRecords.length === 0}
+              onClick={async () => {
+                setRtdbSyncFeedback(null);
+                const res = await onPushFirebase(rtdbBaseUrl, rtdbNode);
+                if (res.ok) {
+                  setRtdbSyncFeedback({
+                    type: 'success',
+                    message: `Pushed ${res.count.toLocaleString()} records to ${res.url}`,
+                  });
+                } else {
+                  setRtdbSyncFeedback({ type: 'error', message: res.message });
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <UploadCloud className="w-3.5 h-3.5" />
+              Push Active Dataset
+            </button>
+          </div>
+        </div>
+
+        <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-lg text-xs text-slate-600 space-y-1">
+          <p className="font-medium text-slate-800">
+            Required Firebase Realtime Database Rules (for open Netlify grading link):
+          </p>
+          <pre className="text-[11px] font-mono text-slate-700 overflow-x-auto">
+{`{ "rules": { "${rtdbNode || 'Employee_Data'}": { ".read": true, ".write": false } } }`}
+          </pre>
+          <p className="text-[11px] text-slate-500">
+            Tip: Set <code>&quot;.write&quot;: true</code> temporarily if pushing from this browser, then switch <code>&quot;.write&quot;: false</code> before submitting your Netlify URL.
+          </p>
+        </div>
+
+        {rtdbSyncFeedback && (
+          <div
+            className={`p-3 rounded-lg text-xs flex items-center gap-2 ${
+              rtdbSyncFeedback.type === 'success'
+                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                : 'bg-rose-50 text-rose-800 border border-rose-200'
+            }`}
+          >
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{rtdbSyncFeedback.message}</span>
+          </div>
+        )}
       </div>
 
       {/* Optional Make.com Human-Approved Retention Note Connector */}

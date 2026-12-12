@@ -2,7 +2,7 @@ import * as XLSX from 'xlsx';
 import { EmployeeRecord, FilterState, StoryNarrative } from '../types/hr';
 import { computeKpis, computeScopeLabel } from './analytics';
 
-function normalizeKey(raw: string): string {
+export function normalizeKey(raw: string): string {
   return raw.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
@@ -102,7 +102,6 @@ function parseExcelDate(val: unknown): string | null {
   if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
     return str.slice(0, 10);
   }
-  // Handle DD-MMM-YYYY or D-MMM-YYYY (e.g. 23-Oct-2025, 08-May-2025)
   const dmyMatch = str.match(/^(\d{1,2})[-/\s]([A-Za-z]{3,9})[-/\s](\d{2,4})$/);
   if (dmyMatch) {
     const day = dmyMatch[1].padStart(2, '0');
@@ -138,10 +137,116 @@ export interface ParseDatasetResult {
   warnings: string[];
 }
 
+export function normalizeRawRowsToRecords(
+  rawRows: Record<string, unknown>[],
+  sourceLabel: string
+): ParseDatasetResult {
+  if (rawRows.length === 0) {
+    throw new Error(`No employee records found in "${sourceLabel}".`);
+  }
+
+  const headerMap = new Map<string, keyof EmployeeRecord>();
+  for (const row of rawRows.slice(0, 20)) {
+    for (const rawKey of Object.keys(row)) {
+      if (!headerMap.has(rawKey)) {
+        const mapped = COLUMN_ALIASES[normalizeKey(rawKey)];
+        if (mapped) headerMap.set(rawKey, mapped);
+      }
+    }
+  }
+
+  if (!Array.from(headerMap.values()).includes('Attrition')) {
+    throw new Error(
+      `"${sourceLabel}" is missing an "Attrition" field. Expected columns like Employee_ID, Department, Job_Level, Location, and Attrition.`
+    );
+  }
+
+  const records: EmployeeRecord[] = rawRows
+    .filter((row) => {
+      if (!row || typeof row !== 'object') return false;
+      const empIdVal = Object.entries(row).find(
+        ([k]) => headerMap.get(k) === 'Employee_ID'
+      )?.[1];
+      const deptVal = Object.entries(row).find(
+        ([k]) => headerMap.get(k) === 'Department'
+      )?.[1];
+      const attVal = Object.entries(row).find(
+        ([k]) => headerMap.get(k) === 'Attrition'
+      )?.[1];
+      return Boolean(
+        String(empIdVal ?? '').trim() ||
+          String(deptVal ?? '').trim() ||
+          String(attVal ?? '').trim()
+      );
+    })
+    .map((row, index) => {
+      const mappedObj: Partial<Record<keyof EmployeeRecord, unknown>> = {};
+      for (const [rawKey, targetField] of headerMap.entries()) {
+        if (row[rawKey] !== undefined) {
+          mappedObj[targetField] = row[rawKey];
+        }
+      }
+
+      const Attrition = parseYesNo(mappedObj.Attrition);
+      const Exit_Date = Attrition === 'Yes' ? parseExcelDate(mappedObj.Exit_Date) : null;
+      const Exit_Type = parseExitType(mappedObj.Exit_Type, Attrition);
+      const rawReason = String(mappedObj.Exit_Reason ?? '').trim();
+      const Exit_Reason =
+        Attrition === 'Yes'
+          ? rawReason && rawReason.toLowerCase() !== 'na' && rawReason !== '-'
+            ? rawReason
+            : 'Not Specified'
+          : null;
+
+      return {
+        Employee_ID: String(
+          mappedObj.Employee_ID || `EMP${String(index + 1).padStart(4, '0')}`
+        ).trim(),
+        Department: String(mappedObj.Department || 'General').trim(),
+        Job_Level: String(mappedObj.Job_Level || 'Standard').trim(),
+        Location: String(mappedObj.Location || 'Headquarters').trim(),
+        Gender: String(mappedObj.Gender || 'Unspecified').trim(),
+        Age: parseNumber(mappedObj.Age, 30),
+        Tenure_Years: Number(parseNumber(mappedObj.Tenure_Years, 2).toFixed(1)),
+        Annual_CTC_Lakh: Number(parseNumber(mappedObj.Annual_CTC_Lakh, 12).toFixed(2)),
+        Work_Mode: String(mappedObj.Work_Mode || 'Hybrid').trim(),
+        Commute_Minutes: Math.round(parseNumber(mappedObj.Commute_Minutes, 30)),
+        Overtime: parseYesNo(mappedObj.Overtime),
+        Job_Satisfaction: Math.round(parseNumber(mappedObj.Job_Satisfaction, 3)),
+        Work_Life_Balance: Math.round(parseNumber(mappedObj.Work_Life_Balance, 3)),
+        Manager_Rating: Math.round(parseNumber(mappedObj.Manager_Rating, 3)),
+        Performance_Rating: Math.round(parseNumber(mappedObj.Performance_Rating, 3)),
+        Years_Since_Promotion: Number(
+          parseNumber(mappedObj.Years_Since_Promotion, 1).toFixed(1)
+        ),
+        Training_Hours: Math.round(parseNumber(mappedObj.Training_Hours, 20)),
+        Attrition,
+        Exit_Date,
+        Exit_Type,
+        Exit_Reason,
+      };
+    });
+
+  const dates = records
+    .map((r) => r.Exit_Date)
+    .filter((d): d is string => Boolean(d))
+    .sort();
+  const dateRangeLabel =
+    dates.length > 0 ? `${dates[0]} to ${dates[dates.length - 1]}` : '1 Apr 2025 – 31 Mar 2026';
+
+  const warnings: string[] = [];
+  if (headerMap.size < 10) {
+    warnings.push(
+      `Mapped ${headerMap.size} columns from "${sourceLabel}"; missing optional fields defaulted cleanly.`
+    );
+  }
+
+  return { records, sheetName: sourceLabel, dateRangeLabel, warnings };
+}
+
 export function parseHrDatasetBuffer(buffer: ArrayBuffer, fileName: string): ParseDatasetResult {
   const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
 
-  // Prioritize 'Employee_Data' sheet first, then any sheet with Attrition + Department/Employee_ID
   const orderedSheetNames = [...workbook.SheetNames].sort((a, b) => {
     const aIsEmp = normalizeKey(a) === 'employeedata' ? 0 : 1;
     const bIsEmp = normalizeKey(b) === 'employeedata' ? 0 : 1;
@@ -173,88 +278,7 @@ export function parseHrDatasetBuffer(buffer: ArrayBuffer, fileName: string): Par
     );
   }
 
-  const headerMap = new Map<string, keyof EmployeeRecord>();
-  for (const rawKey of Object.keys(rawRows[0])) {
-    const mapped = COLUMN_ALIASES[normalizeKey(rawKey)];
-    if (mapped) {
-      headerMap.set(rawKey, mapped);
-    }
-  }
-
-  if (!Array.from(headerMap.values()).includes('Attrition')) {
-    throw new Error(
-      `Sheet "${chosenSheetName}" is missing an "Attrition" column. Expected columns like Employee_ID, Department, Job_Level, Location, and Attrition.`
-    );
-  }
-
-  const records: EmployeeRecord[] = rawRows
-    .filter((row) => {
-      // Skip blank trailing rows in Excel
-      const empIdVal = Object.entries(row).find(
-        ([k]) => headerMap.get(k) === 'Employee_ID'
-      )?.[1];
-      const deptVal = Object.entries(row).find(
-        ([k]) => headerMap.get(k) === 'Department'
-      )?.[1];
-      return Boolean(String(empIdVal ?? '').trim() || String(deptVal ?? '').trim());
-    })
-    .map((row, index) => {
-      const mappedObj: Partial<Record<keyof EmployeeRecord, unknown>> = {};
-      for (const [rawKey, targetField] of headerMap.entries()) {
-        mappedObj[targetField] = row[rawKey];
-      }
-
-      const Attrition = parseYesNo(mappedObj.Attrition);
-      const Exit_Date = Attrition === 'Yes' ? parseExcelDate(mappedObj.Exit_Date) : null;
-      const Exit_Type = parseExitType(mappedObj.Exit_Type, Attrition);
-      const rawReason = String(mappedObj.Exit_Reason ?? '').trim();
-      const Exit_Reason =
-        Attrition === 'Yes'
-          ? rawReason && rawReason.toLowerCase() !== 'na' && rawReason !== '-'
-            ? rawReason
-            : 'Not Specified'
-          : null;
-
-      return {
-        Employee_ID: String(mappedObj.Employee_ID || `EMP${String(index + 1).padStart(4, '0')}`).trim(),
-        Department: String(mappedObj.Department || 'General').trim(),
-        Job_Level: String(mappedObj.Job_Level || 'Standard').trim(),
-        Location: String(mappedObj.Location || 'Headquarters').trim(),
-        Gender: String(mappedObj.Gender || 'Unspecified').trim(),
-        Age: parseNumber(mappedObj.Age, 30),
-        Tenure_Years: Number(parseNumber(mappedObj.Tenure_Years, 2).toFixed(1)),
-        Annual_CTC_Lakh: Number(parseNumber(mappedObj.Annual_CTC_Lakh, 12).toFixed(2)),
-        Work_Mode: String(mappedObj.Work_Mode || 'Hybrid').trim(),
-        Commute_Minutes: Math.round(parseNumber(mappedObj.Commute_Minutes, 30)),
-        Overtime: parseYesNo(mappedObj.Overtime),
-        Job_Satisfaction: Math.round(parseNumber(mappedObj.Job_Satisfaction, 3)),
-        Work_Life_Balance: Math.round(parseNumber(mappedObj.Work_Life_Balance, 3)),
-        Manager_Rating: Math.round(parseNumber(mappedObj.Manager_Rating, 3)),
-        Performance_Rating: Math.round(parseNumber(mappedObj.Performance_Rating, 3)),
-        Years_Since_Promotion: Number(parseNumber(mappedObj.Years_Since_Promotion, 1).toFixed(1)),
-        Training_Hours: Math.round(parseNumber(mappedObj.Training_Hours, 20)),
-        Attrition,
-        Exit_Date,
-        Exit_Type,
-        Exit_Reason,
-      };
-    });
-
-  const dates = records
-    .map((r) => r.Exit_Date)
-    .filter((d): d is string => Boolean(d))
-    .sort();
-  const dateRangeLabel =
-    dates.length > 0 ? `${dates[0]} to ${dates[dates.length - 1]}` : '1 Apr 2025 – 31 Mar 2026';
-
-  const warnings: string[] = [];
-  if (headerMap.size < 10) {
-    warnings.push(
-      `Mapped ${headerMap.size} columns from "${chosenSheetName}"; missing optional fields defaulted cleanly.`
-    );
-  }
-
-  return { records, sheetName: chosenSheetName, dateRangeLabel, warnings };
+  return normalizeRawRowsToRecords(rawRows, chosenSheetName);
 }
 
 export async function parseHrDatasetFile(file: File): Promise<ParseDatasetResult> {
