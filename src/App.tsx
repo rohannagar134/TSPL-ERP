@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, RotateCcw, Upload } from 'lucide-react';
 import { AttritionCharts } from './components/AttritionCharts';
 import { DataExportDesk } from './components/DataExportDesk';
@@ -19,7 +19,7 @@ import {
   filterEmployees,
   generateStoryNarrative,
 } from './utils/analytics';
-import { parseHrDatasetFile } from './utils/excelParser';
+import { parseHrDatasetBuffer, parseHrDatasetFile } from './utils/excelParser';
 
 const INITIAL_FILTERS: FilterState = {
   department: 'All',
@@ -31,11 +31,12 @@ const INITIAL_FILTERS: FilterState = {
 };
 
 const INITIAL_META: DatasetMeta = {
-  fileName: 'HR_Attrition_Dataset.xlsx (Built-in)',
-  sourceType: 'builtin',
+  fileName: 'HR_Attrition_Dataset.xlsx',
+  sourceType: 'xlsx',
+  sheetName: 'Employee_Data',
   totalRecords: DEFAULT_HR_DATASET.length,
   dateRangeLabel: '1 Apr 2025 – 31 Mar 2026',
-  loadedAt: 'Preloaded',
+  loadedAt: 'Loading Excel...',
 };
 
 export default function App() {
@@ -47,6 +48,44 @@ export default function App() {
   const [isUploading, setIsUploading] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  async function loadRepositoryWorkbook() {
+    const candidates = ['/data/HR_Attrition_Dataset.xlsx', '/HR_Attrition_Dataset.xlsx'];
+    for (const url of candidates) {
+      try {
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) continue;
+        const contentType = res.headers.get('content-type') || '';
+        if (contentType.includes('text/html')) continue;
+        const buffer = await res.arrayBuffer();
+        const parsed = parseHrDatasetBuffer(buffer, 'HR_Attrition_Dataset.xlsx');
+        setRecords(parsed.records);
+        setDatasetMeta({
+          fileName: `HR_Attrition_Dataset.xlsx (${parsed.sheetName})`,
+          sourceType: 'xlsx',
+          sheetName: parsed.sheetName,
+          totalRecords: parsed.records.length,
+          dateRangeLabel: parsed.dateRangeLabel,
+          loadedAt: 'Live Excel',
+        });
+        return;
+      } catch {
+        // Try next candidate path
+      }
+    }
+    setDatasetMeta({
+      fileName: 'HR_Attrition_Dataset.xlsx (Built-in)',
+      sourceType: 'builtin',
+      sheetName: 'Employee_Data',
+      totalRecords: DEFAULT_HR_DATASET.length,
+      dateRangeLabel: '1 Apr 2025 – 31 Mar 2026',
+      loadedAt: 'Fallback',
+    });
+  }
+
+  useEffect(() => {
+    void loadRepositoryWorkbook();
+  }, []);
 
   const filterOptions = useMemo(() => {
     const depts = Array.from(new Set(records.map((r) => r.Department))).sort();
@@ -93,8 +132,9 @@ export default function App() {
       const parsed = await parseHrDatasetFile(file);
       setRecords(parsed.records);
       setDatasetMeta({
-        fileName: file.name,
+        fileName: `${file.name} (${parsed.sheetName})`,
         sourceType: 'uploaded',
+        sheetName: parsed.sheetName,
         totalRecords: parsed.records.length,
         dateRangeLabel: parsed.dateRangeLabel,
         loadedAt: new Date().toLocaleTimeString(),
@@ -104,7 +144,7 @@ export default function App() {
         setUploadNotice(parsed.warnings.join(' '));
       } else {
         setUploadNotice(
-          `Loaded ${parsed.records.length.toLocaleString()} employee records from ${file.name}.`
+          `Loaded ${parsed.records.length.toLocaleString()} employee records from ${file.name} (${parsed.sheetName}).`
         );
       }
     } catch (err) {
@@ -117,12 +157,11 @@ export default function App() {
     }
   }
 
-  function resetToBuiltIn() {
-    setRecords(DEFAULT_HR_DATASET);
-    setDatasetMeta(INITIAL_META);
+  async function resetToRepositoryExcel() {
     setFilters(INITIAL_FILTERS);
     setUploadError(null);
     setUploadNotice(null);
+    await loadRepositoryWorkbook();
   }
 
   const deltaBaseline = Number((kpis.attritionRate - kpis.baselineAttritionRate).toFixed(1));
@@ -212,15 +251,17 @@ export default function App() {
               </span>
               <span aria-hidden="true">·</span>
               <span>{datasetMeta.dateRangeLabel}</span>
+              <span aria-hidden="true">·</span>
+              <span>{datasetMeta.loadedAt}</span>
               {datasetMeta.sourceType === 'uploaded' && (
                 <>
                   <span aria-hidden="true">·</span>
                   <button
                     type="button"
-                    onClick={resetToBuiltIn}
+                    onClick={resetToRepositoryExcel}
                     className="text-blue-700 hover:underline font-medium cursor-pointer"
                   >
-                    Restore Built-in 1,200
+                    Restore Repository XLSX
                   </button>
                 </>
               )}

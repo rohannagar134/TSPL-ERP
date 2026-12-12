@@ -41,6 +41,21 @@ const COLUMN_ALIASES: Record<string, keyof EmployeeRecord> = {
   exitreason: 'Exit_Reason',
 };
 
+const MONTH_MAP: Record<string, string> = {
+  jan: '01',
+  feb: '02',
+  mar: '03',
+  apr: '04',
+  may: '05',
+  jun: '06',
+  jul: '07',
+  aug: '08',
+  sep: '09',
+  oct: '10',
+  nov: '11',
+  dec: '12',
+};
+
 function parseNumber(val: unknown, fallback: number): number {
   if (typeof val === 'number' && Number.isFinite(val)) return val;
   if (typeof val === 'string') {
@@ -64,16 +79,22 @@ function parseYesNo(val: unknown): 'Yes' | 'No' {
 function parseExcelDate(val: unknown): string | null {
   if (val === null || val === undefined || val === '') return null;
   if (typeof val === 'number' && val > 20000 && val < 80000) {
-    // Excel serial date
     const utcDays = Math.floor(val - 25569);
     const d = new Date(utcDays * 86400 * 1000);
     if (!Number.isNaN(d.getTime())) {
-      return d.toISOString().slice(0, 10);
+      const y = d.getUTCFullYear();
+      const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+      const day = String(d.getUTCDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
     }
   }
   if (val instanceof Date && !Number.isNaN(val.getTime())) {
-    return val.toISOString().slice(0, 10);
+    const y = val.getFullYear();
+    const m = String(val.getMonth() + 1).padStart(2, '0');
+    const day = String(val.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
   }
+
   const str = String(val).trim();
   if (!str || str.toLowerCase() === 'na' || str.toLowerCase() === 'n/a' || str === '-') {
     return null;
@@ -81,9 +102,21 @@ function parseExcelDate(val: unknown): string | null {
   if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
     return str.slice(0, 10);
   }
+  // Handle DD-MMM-YYYY or D-MMM-YYYY (e.g. 23-Oct-2025, 08-May-2025)
+  const dmyMatch = str.match(/^(\d{1,2})[-/\s]([A-Za-z]{3,9})[-/\s](\d{2,4})$/);
+  if (dmyMatch) {
+    const day = dmyMatch[1].padStart(2, '0');
+    const mon = MONTH_MAP[dmyMatch[2].slice(0, 3).toLowerCase()];
+    const yr = dmyMatch[3].length === 2 ? `20${dmyMatch[3]}` : dmyMatch[3];
+    if (mon) return `${yr}-${mon}-${day}`;
+  }
+
   const parsed = new Date(str);
   if (!Number.isNaN(parsed.getTime())) {
-    return parsed.toISOString().slice(0, 10);
+    const y = parsed.getFullYear();
+    const m = String(parsed.getMonth() + 1).padStart(2, '0');
+    const day = String(parsed.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
   }
   return null;
 }
@@ -100,19 +133,25 @@ function parseExitType(val: unknown, attrition: 'Yes' | 'No'): 'Voluntary' | 'In
 
 export interface ParseDatasetResult {
   records: EmployeeRecord[];
+  sheetName: string;
   dateRangeLabel: string;
   warnings: string[];
 }
 
-export async function parseHrDatasetFile(file: File): Promise<ParseDatasetResult> {
-  const buffer = await file.arrayBuffer();
+export function parseHrDatasetBuffer(buffer: ArrayBuffer, fileName: string): ParseDatasetResult {
   const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
 
-  // Prefer a sheet that actually has Employee_ID / Attrition columns (skip Data Dictionary tabs)
-  let chosenSheetName = workbook.SheetNames[0];
+  // Prioritize 'Employee_Data' sheet first, then any sheet with Attrition + Department/Employee_ID
+  const orderedSheetNames = [...workbook.SheetNames].sort((a, b) => {
+    const aIsEmp = normalizeKey(a) === 'employeedata' ? 0 : 1;
+    const bIsEmp = normalizeKey(b) === 'employeedata' ? 0 : 1;
+    return aIsEmp - bIsEmp;
+  });
+
+  let chosenSheetName = orderedSheetNames[0];
   let rawRows: Record<string, unknown>[] = [];
 
-  for (const sheetName of workbook.SheetNames) {
+  for (const sheetName of orderedSheetNames) {
     const sheet = workbook.Sheets[sheetName];
     const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
     if (rows.length === 0) continue;
@@ -129,7 +168,9 @@ export async function parseHrDatasetFile(file: File): Promise<ParseDatasetResult
   }
 
   if (rawRows.length === 0) {
-    throw new Error(`No employee rows found in "${file.name}". Please ensure the sheet contains headers and records.`);
+    throw new Error(
+      `No employee rows found in "${fileName}". Please ensure the sheet contains headers and records.`
+    );
   }
 
   const headerMap = new Map<string, keyof EmployeeRecord>();
@@ -146,61 +187,79 @@ export async function parseHrDatasetFile(file: File): Promise<ParseDatasetResult
     );
   }
 
-  const records: EmployeeRecord[] = rawRows.map((row, index) => {
-    const mappedObj: Partial<Record<keyof EmployeeRecord, unknown>> = {};
-    for (const [rawKey, targetField] of headerMap.entries()) {
-      mappedObj[targetField] = row[rawKey];
-    }
+  const records: EmployeeRecord[] = rawRows
+    .filter((row) => {
+      // Skip blank trailing rows in Excel
+      const empIdVal = Object.entries(row).find(
+        ([k]) => headerMap.get(k) === 'Employee_ID'
+      )?.[1];
+      const deptVal = Object.entries(row).find(
+        ([k]) => headerMap.get(k) === 'Department'
+      )?.[1];
+      return Boolean(String(empIdVal ?? '').trim() || String(deptVal ?? '').trim());
+    })
+    .map((row, index) => {
+      const mappedObj: Partial<Record<keyof EmployeeRecord, unknown>> = {};
+      for (const [rawKey, targetField] of headerMap.entries()) {
+        mappedObj[targetField] = row[rawKey];
+      }
 
-    const Attrition = parseYesNo(mappedObj.Attrition);
-    const Exit_Date = Attrition === 'Yes' ? parseExcelDate(mappedObj.Exit_Date) : null;
-    const Exit_Type = parseExitType(mappedObj.Exit_Type, Attrition);
-    const rawReason = String(mappedObj.Exit_Reason ?? '').trim();
-    const Exit_Reason =
-      Attrition === 'Yes'
-        ? rawReason && rawReason.toLowerCase() !== 'na' && rawReason !== '-'
-          ? rawReason
-          : 'Not Specified'
-        : null;
+      const Attrition = parseYesNo(mappedObj.Attrition);
+      const Exit_Date = Attrition === 'Yes' ? parseExcelDate(mappedObj.Exit_Date) : null;
+      const Exit_Type = parseExitType(mappedObj.Exit_Type, Attrition);
+      const rawReason = String(mappedObj.Exit_Reason ?? '').trim();
+      const Exit_Reason =
+        Attrition === 'Yes'
+          ? rawReason && rawReason.toLowerCase() !== 'na' && rawReason !== '-'
+            ? rawReason
+            : 'Not Specified'
+          : null;
 
-    return {
-      Employee_ID: String(mappedObj.Employee_ID || `EMP-${index + 1}`).trim(),
-      Department: String(mappedObj.Department || 'General').trim(),
-      Job_Level: String(mappedObj.Job_Level || 'Standard').trim(),
-      Location: String(mappedObj.Location || 'Headquarters').trim(),
-      Gender: String(mappedObj.Gender || 'Unspecified').trim(),
-      Age: parseNumber(mappedObj.Age, 30),
-      Tenure_Years: Number(parseNumber(mappedObj.Tenure_Years, 2).toFixed(1)),
-      Annual_CTC_Lakh: Number(parseNumber(mappedObj.Annual_CTC_Lakh, 12).toFixed(1)),
-      Work_Mode: String(mappedObj.Work_Mode || 'Hybrid').trim(),
-      Commute_Minutes: Math.round(parseNumber(mappedObj.Commute_Minutes, 30)),
-      Overtime: parseYesNo(mappedObj.Overtime),
-      Job_Satisfaction: Math.round(parseNumber(mappedObj.Job_Satisfaction, 3)),
-      Work_Life_Balance: Math.round(parseNumber(mappedObj.Work_Life_Balance, 3)),
-      Manager_Rating: Math.round(parseNumber(mappedObj.Manager_Rating, 3)),
-      Performance_Rating: Math.round(parseNumber(mappedObj.Performance_Rating, 3)),
-      Years_Since_Promotion: Number(parseNumber(mappedObj.Years_Since_Promotion, 1).toFixed(1)),
-      Training_Hours: Math.round(parseNumber(mappedObj.Training_Hours, 20)),
-      Attrition,
-      Exit_Date,
-      Exit_Type,
-      Exit_Reason,
-    };
-  });
+      return {
+        Employee_ID: String(mappedObj.Employee_ID || `EMP${String(index + 1).padStart(4, '0')}`).trim(),
+        Department: String(mappedObj.Department || 'General').trim(),
+        Job_Level: String(mappedObj.Job_Level || 'Standard').trim(),
+        Location: String(mappedObj.Location || 'Headquarters').trim(),
+        Gender: String(mappedObj.Gender || 'Unspecified').trim(),
+        Age: parseNumber(mappedObj.Age, 30),
+        Tenure_Years: Number(parseNumber(mappedObj.Tenure_Years, 2).toFixed(1)),
+        Annual_CTC_Lakh: Number(parseNumber(mappedObj.Annual_CTC_Lakh, 12).toFixed(2)),
+        Work_Mode: String(mappedObj.Work_Mode || 'Hybrid').trim(),
+        Commute_Minutes: Math.round(parseNumber(mappedObj.Commute_Minutes, 30)),
+        Overtime: parseYesNo(mappedObj.Overtime),
+        Job_Satisfaction: Math.round(parseNumber(mappedObj.Job_Satisfaction, 3)),
+        Work_Life_Balance: Math.round(parseNumber(mappedObj.Work_Life_Balance, 3)),
+        Manager_Rating: Math.round(parseNumber(mappedObj.Manager_Rating, 3)),
+        Performance_Rating: Math.round(parseNumber(mappedObj.Performance_Rating, 3)),
+        Years_Since_Promotion: Number(parseNumber(mappedObj.Years_Since_Promotion, 1).toFixed(1)),
+        Training_Hours: Math.round(parseNumber(mappedObj.Training_Hours, 20)),
+        Attrition,
+        Exit_Date,
+        Exit_Type,
+        Exit_Reason,
+      };
+    });
 
   const dates = records
     .map((r) => r.Exit_Date)
     .filter((d): d is string => Boolean(d))
     .sort();
   const dateRangeLabel =
-    dates.length > 0 ? `${dates[0]} to ${dates[dates.length - 1]}` : 'Uploaded Dataset Period';
+    dates.length > 0 ? `${dates[0]} to ${dates[dates.length - 1]}` : '1 Apr 2025 – 31 Mar 2026';
 
   const warnings: string[] = [];
   if (headerMap.size < 10) {
-    warnings.push(`Mapped ${headerMap.size} columns from "${chosenSheetName}"; missing optional fields defaulted cleanly.`);
+    warnings.push(
+      `Mapped ${headerMap.size} columns from "${chosenSheetName}"; missing optional fields defaulted cleanly.`
+    );
   }
 
-  return { records, dateRangeLabel, warnings };
+  return { records, sheetName: chosenSheetName, dateRangeLabel, warnings };
+}
+
+export async function parseHrDatasetFile(file: File): Promise<ParseDatasetResult> {
+  const buffer = await file.arrayBuffer();
+  return parseHrDatasetBuffer(buffer, file.name);
 }
 
 export function exportRecordsToXlsx(records: EmployeeRecord[], fileName: string): void {
@@ -212,7 +271,7 @@ export function exportRecordsToXlsx(records: EmployeeRecord[], fileName: string)
   }));
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'HR_Attrition_Data');
+  XLSX.utils.book_append_sheet(wb, ws, 'Employee_Data');
   XLSX.writeFile(wb, fileName);
 }
 

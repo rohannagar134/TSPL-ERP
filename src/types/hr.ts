@@ -178,7 +178,8 @@ export interface ExitNoteDecisionResponse {
 
 export interface DatasetMeta {
   fileName: string;
-  sourceType: 'builtin' | 'uploaded';
+  sourceType: 'xlsx' | 'builtin' | 'uploaded';
+  sheetName?: string;
   totalRecords: number;
   dateRangeLabel: string;
   loadedAt: string;

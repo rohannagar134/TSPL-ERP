@@ -219,11 +219,11 @@ export const DataExportDesk: React.FC<DataExportDeskProps> = ({
             <button
               type="button"
               onClick={() =>
-                exportRecordsToXlsx(allRecords, 'HR_Attrition_Dataset_1200_Template.xlsx')
+                exportRecordsToXlsx(allRecords, 'HR_Attrition_Dataset.xlsx')
               }
               className="text-blue-700 hover:underline font-medium whitespace-nowrap cursor-pointer"
             >
-              Download Full 1,200-Row Template (.xlsx)
+              Download Active Workbook (.xlsx)
             </button>
           </div>
         </div>
