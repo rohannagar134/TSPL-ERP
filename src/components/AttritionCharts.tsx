@@ -169,7 +169,7 @@ export const AttritionCharts: React.FC<AttritionChartsProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Chart 1: Ranked Horizontal Bar Chart */}
-        <article className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between print-break-inside-avoid">
+        <article className="bg-white border border-slate-200/90 hover:border-slate-300 transition-colors rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col justify-between print-break-inside-avoid">
           <div>
             <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
               <div>
@@ -268,14 +268,14 @@ export const AttritionCharts: React.FC<AttritionChartsProps> = ({
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-700 bg-slate-50 px-3 py-2 rounded-lg">
+            <p className="text-xs text-slate-700 bg-slate-50/90 border border-slate-200/70 px-3.5 py-2.5 rounded-lg">
               <strong className="font-semibold text-slate-900">Takeaway:</strong> {dimTakeaway}
             </p>
           </div>
         </article>
 
         {/* Chart 2: Monthly Area & Line Trend Chart */}
-        <article className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between print-break-inside-avoid">
+        <article className="bg-white border border-slate-200/90 hover:border-slate-300 transition-colors rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col justify-between print-break-inside-avoid">
           <div>
             <div className="flex items-center justify-between gap-3 mb-3">
               <div>
@@ -456,14 +456,14 @@ export const AttritionCharts: React.FC<AttritionChartsProps> = ({
                 </span>
               </div>
             </div>
-            <p className="text-xs text-slate-700 bg-slate-50 px-3 py-2 rounded-lg">
+            <p className="text-xs text-slate-700 bg-slate-50/90 border border-slate-200/70 px-3.5 py-2.5 rounded-lg">
               <strong className="font-semibold text-slate-900">Takeaway:</strong> {trendTakeaway}
             </p>
           </div>
         </article>
 
         {/* Chart 3: Driver Association Vertical Column Chart */}
-        <article className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between print-break-inside-avoid">
+        <article className="bg-white border border-slate-200/90 hover:border-slate-300 transition-colors rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col justify-between print-break-inside-avoid">
           <div>
             <div className="flex flex-col gap-2 mb-3">
               <div className="flex items-center justify-between gap-2">
@@ -625,14 +625,14 @@ export const AttritionCharts: React.FC<AttritionChartsProps> = ({
               </div>
               <span className="text-[11px] text-slate-400">Associations only</span>
             </div>
-            <p className="text-xs text-slate-700 bg-slate-50 px-3 py-2 rounded-lg">
+            <p className="text-xs text-slate-700 bg-slate-50/90 border border-slate-200/70 px-3.5 py-2.5 rounded-lg">
               <strong className="font-semibold text-slate-900">Takeaway:</strong> {driverTakeaway}
             </p>
           </div>
         </article>
 
         {/* Chart 4: Donut Composition + Strong Performers Comparison */}
-        <article className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between print-break-inside-avoid">
+        <article className="bg-white border border-slate-200/90 hover:border-slate-300 transition-colors rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col justify-between print-break-inside-avoid">
           <div>
             <div className="flex items-center justify-between gap-3 mb-3">
               <div>
@@ -771,7 +771,7 @@ export const AttritionCharts: React.FC<AttritionChartsProps> = ({
           </div>
 
           <div className="mt-4 pt-3 border-t border-slate-100">
-            <p className="text-xs text-slate-700 bg-slate-50 px-3 py-2 rounded-lg">
+            <p className="text-xs text-slate-700 bg-slate-50/90 border border-slate-200/70 px-3.5 py-2.5 rounded-lg">
               <strong className="font-semibold text-slate-900">Takeaway:</strong> {reasonTakeaway}
             </p>
           </div>

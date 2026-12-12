@@ -1,5 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, RotateCcw, Upload } from 'lucide-react';
+import {
+  AlertCircle,
+  Clock,
+  RotateCcw,
+  TrendingUp,
+  Upload,
+  UserMinus,
+  Users,
+} from 'lucide-react';
 import { AttritionCharts } from './components/AttritionCharts';
 import { DataExportDesk } from './components/DataExportDesk';
 import { DecisionsTriagePanel } from './components/DecisionsTriagePanel';
@@ -242,7 +250,7 @@ export default function App() {
   const deltaBaseline = Number((kpis.attritionRate - kpis.baselineAttritionRate).toFixed(1));
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+    <div className="min-h-screen bg-[#F6F8FB] text-slate-900 flex flex-col">
       {/* Hidden Excel/CSV File Input */}
       <input
         ref={fileInputRef}
@@ -254,7 +262,7 @@ export default function App() {
       />
 
       {/* Strict 3-Zone Top Bar */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+      <header className="bg-white/95 backdrop-blur-sm border-b border-slate-200/90 sticky top-0 z-30 no-print">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
           <a
             href="#top"
@@ -263,28 +271,28 @@ export default function App() {
             AttritionLens
           </a>
 
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
+          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600">
             <a
               href="#story"
-              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:border-slate-900"
             >
               Story Brief
             </a>
             <a
               href="#analytics"
-              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:border-slate-900"
             >
               Analytics
             </a>
             <a
               href="#triage"
-              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:border-slate-900"
             >
               Policy Triage
             </a>
             <a
               href="#export"
-              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:border-slate-900"
             >
               Data &amp; Export
             </a>
@@ -295,7 +303,7 @@ export default function App() {
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={isUploading}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-blue-700 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
             >
               <Upload className="w-3.5 h-3.5" />
               {isUploading ? 'Parsing...' : 'Upload Dataset'}
@@ -306,14 +314,47 @@ export default function App() {
 
       {/* Main Content Canvas */}
       <main id="top" className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-7 space-y-8">
-        {/* Desk Title & Inline Unboxed Dataset Metadata */}
-        <section className="space-y-4">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        {/* Author & Course Masthead Strip */}
+        <section className="space-y-5">
+          <div className="bg-slate-900 text-slate-100 rounded-xl px-5 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 shadow-xs print:bg-white print:text-slate-900 print:border print:border-slate-300">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-[13px] tracking-wide text-slate-300 print:text-slate-700">
+              <span className="font-semibold text-white print:text-slate-900">Rohan Nagar</span>
+              <span aria-hidden="true" className="text-slate-600 print:text-slate-400">·</span>
+              <span>
+                Roll No.{' '}
+                <span className="font-mono tabular-nums font-medium text-white print:text-slate-900">
+                  M24BBAU0134
+                </span>
+              </span>
+              <span aria-hidden="true" className="text-slate-600 print:text-slate-400">·</span>
+              <span>BBA, Semester 5</span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-[13px] tracking-wide text-slate-300 print:text-slate-700">
+              <span>
+                Course:{' '}
+                <span className="font-mono tabular-nums font-medium text-white print:text-slate-900">
+                  MBBA 3070L
+                </span>{' '}
+                — Business Storytelling
+              </span>
+              <span aria-hidden="true" className="text-slate-600 print:text-slate-400">·</span>
+              <span>
+                Faculty:{' '}
+                <span className="font-medium text-white print:text-slate-900">
+                  Dr. Saumendra Mohanty
+                </span>
+              </span>
+            </div>
+          </div>
+
+          {/* Desk Title & Inline Unboxed Dataset Metadata */}
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pt-1">
             <div className="space-y-1.5">
-              <h1 className="text-2xl sm:text-3xl font-display font-bold tracking-tight text-slate-900">
+              <h1 className="text-2xl sm:text-[2.1rem] font-display font-bold tracking-tight text-slate-900 leading-tight">
                 HR Attrition Story Desk
               </h1>
-              <p className="text-sm sm:text-[15px] text-slate-600 max-w-2xl">
+              <p className="text-sm sm:text-[15px] text-slate-600 max-w-2xl leading-relaxed">
                 Interactive workforce exit storytelling for HR leadership: who is leaving, from where, why, and what to do first.
               </p>
             </div>
@@ -393,16 +434,16 @@ export default function App() {
           )}
 
           {/* Interactive Filter Toolbar */}
-          <div className="bg-white border border-slate-200 rounded-xl p-4 no-print">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+          <div className="bg-white border border-slate-200/90 rounded-xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] no-print">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3.5 items-end">
               <label className="block text-xs">
-                <span className="block font-medium text-slate-600 mb-1">Department</span>
+                <span className="block font-medium text-slate-600 mb-1.5">Department</span>
                 <select
                   value={filters.department}
                   onChange={(e) =>
                     setFilters((prev) => ({ ...prev, department: e.target.value }))
                   }
-                  className="w-full px-3 py-2 text-xs font-medium text-slate-900 bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="w-full px-3 py-2 text-xs font-medium text-slate-900 bg-slate-50/80 border border-slate-300 rounded-lg hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition-colors"
                 >
                   <option value="All">All Departments</option>
                   {filterOptions.depts.map((d) => (
@@ -414,13 +455,13 @@ export default function App() {
               </label>
 
               <label className="block text-xs">
-                <span className="block font-medium text-slate-600 mb-1">Job Level</span>
+                <span className="block font-medium text-slate-600 mb-1.5">Job Level</span>
                 <select
                   value={filters.jobLevel}
                   onChange={(e) =>
                     setFilters((prev) => ({ ...prev, jobLevel: e.target.value }))
                   }
-                  className="w-full px-3 py-2 text-xs font-medium text-slate-900 bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="w-full px-3 py-2 text-xs font-medium text-slate-900 bg-slate-50/80 border border-slate-300 rounded-lg hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition-colors"
                 >
                   <option value="All">All Job Levels</option>
                   {filterOptions.levels.map((l) => (
@@ -432,13 +473,13 @@ export default function App() {
               </label>
 
               <label className="block text-xs">
-                <span className="block font-medium text-slate-600 mb-1">Location</span>
+                <span className="block font-medium text-slate-600 mb-1.5">Location</span>
                 <select
                   value={filters.location}
                   onChange={(e) =>
                     setFilters((prev) => ({ ...prev, location: e.target.value }))
                   }
-                  className="w-full px-3 py-2 text-xs font-medium text-slate-900 bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="w-full px-3 py-2 text-xs font-medium text-slate-900 bg-slate-50/80 border border-slate-300 rounded-lg hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition-colors"
                 >
                   <option value="All">All Locations</option>
                   {filterOptions.locations.map((loc) => (
@@ -450,13 +491,13 @@ export default function App() {
               </label>
 
               <label className="block text-xs">
-                <span className="block font-medium text-slate-600 mb-1">Work Mode</span>
+                <span className="block font-medium text-slate-600 mb-1.5">Work Mode</span>
                 <select
                   value={filters.workMode}
                   onChange={(e) =>
                     setFilters((prev) => ({ ...prev, workMode: e.target.value }))
                   }
-                  className="w-full px-3 py-2 text-xs font-medium text-slate-900 bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="w-full px-3 py-2 text-xs font-medium text-slate-900 bg-slate-50/80 border border-slate-300 rounded-lg hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition-colors"
                 >
                   <option value="All">All Modes</option>
                   {filterOptions.workModes.map((wm) => (
@@ -468,7 +509,7 @@ export default function App() {
               </label>
 
               <label className="block text-xs">
-                <span className="block font-medium text-slate-600 mb-1">Performance</span>
+                <span className="block font-medium text-slate-600 mb-1.5">Performance</span>
                 <select
                   value={filters.performanceTier}
                   onChange={(e) =>
@@ -477,7 +518,7 @@ export default function App() {
                       performanceTier: e.target.value as PerformanceTierFilter,
                     }))
                   }
-                  className="w-full px-3 py-2 text-xs font-medium text-slate-900 bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="w-full px-3 py-2 text-xs font-medium text-slate-900 bg-slate-50/80 border border-slate-300 rounded-lg hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition-colors"
                 >
                   <option value="All">All Ratings (1–5)</option>
                   <option value="Strong (4-5)">Strong Performers (4–5)</option>
@@ -486,7 +527,7 @@ export default function App() {
                 </select>
               </label>
 
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-1.5">
                 <span className="block text-xs font-medium text-slate-600">Exit Scope</span>
                 <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
                   {(['All', 'Voluntary', 'Involuntary'] as ExitTypeScopeFilter[]).map((scope) => (
@@ -496,9 +537,9 @@ export default function App() {
                       onClick={() =>
                         setFilters((prev) => ({ ...prev, exitTypeScope: scope }))
                       }
-                      className={`flex-1 px-2 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                      className={`flex-1 px-2 py-1.5 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                         filters.exitTypeScope === scope
-                          ? 'bg-white text-slate-900 shadow-sm'
+                          ? 'bg-white text-slate-900 shadow-xs'
                           : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
@@ -510,7 +551,7 @@ export default function App() {
             </div>
 
             {hasActiveFilter && (
-              <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="mt-3.5 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="text-slate-600">
                   Active filter: <strong className="text-slate-900">{scopeLabel}</strong>
                 </span>
@@ -528,31 +569,47 @@ export default function App() {
 
           {/* Full-Width 4-Column KPI Strip */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white border border-slate-200 rounded-xl p-5 print-break-inside-avoid">
-              <p className="text-xs font-medium text-slate-500">Headcount</p>
-              <p className="text-3xl font-mono font-bold tabular-nums text-slate-900 mt-1.5">
+            <div className="bg-white border border-slate-200/90 hover:border-slate-300 transition-colors rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] print-break-inside-avoid">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-medium text-slate-500">Headcount</p>
+                <Users className="w-4 h-4 text-slate-400" aria-hidden="true" />
+              </div>
+              <p className="text-3xl font-mono font-bold tabular-nums text-slate-900 mt-2">
                 {kpis.headcount.toLocaleString()}
               </p>
-              <p className="text-xs text-slate-500 mt-2 font-mono tabular-nums">
+              <p className="text-xs text-slate-500 mt-2.5 font-mono tabular-nums">
                 {kpis.activeCount.toLocaleString()} active · {kpis.exits.toLocaleString()} exited
               </p>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-xl p-5 print-break-inside-avoid">
-              <p className="text-xs font-medium text-slate-500">Total Exits</p>
-              <p className="text-3xl font-mono font-bold tabular-nums text-slate-900 mt-1.5">
+            <div className="bg-white border border-slate-200/90 hover:border-slate-300 transition-colors rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] print-break-inside-avoid">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-medium text-slate-500">Total Exits</p>
+                <UserMinus className="w-4 h-4 text-blue-600" aria-hidden="true" />
+              </div>
+              <p className="text-3xl font-mono font-bold tabular-nums text-slate-900 mt-2">
                 {kpis.exits.toLocaleString()}
               </p>
-              <p className="text-xs text-slate-600 mt-2 font-mono tabular-nums">
+              <p className="text-xs text-slate-600 mt-2.5 font-mono tabular-nums">
                 <span className="font-semibold text-blue-700">{kpis.voluntarySharePct}% voluntary</span>{' '}
                 ({kpis.voluntaryExits}) · {kpis.involuntaryExits} invol.
               </p>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-xl p-5 print-break-inside-avoid">
-              <p className="text-xs font-medium text-slate-500">Attrition Rate</p>
+            <div className="bg-white border border-slate-200/90 hover:border-slate-300 transition-colors rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] print-break-inside-avoid">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-medium text-slate-500">Attrition Rate</p>
+                <TrendingUp
+                  className={`w-4 h-4 ${
+                    kpis.attritionRate > kpis.baselineAttritionRate
+                      ? 'text-rose-600'
+                      : 'text-emerald-600'
+                  }`}
+                  aria-hidden="true"
+                />
+              </div>
               <p
-                className={`text-3xl font-mono font-bold tabular-nums mt-1.5 ${
+                className={`text-3xl font-mono font-bold tabular-nums mt-2 ${
                   kpis.attritionRate > kpis.baselineAttritionRate
                     ? 'text-rose-700'
                     : 'text-slate-900'
@@ -560,7 +617,7 @@ export default function App() {
               >
                 {kpis.attritionRate}%
               </p>
-              <p className="text-xs text-slate-500 mt-2 font-mono tabular-nums">
+              <p className="text-xs text-slate-500 mt-2.5 font-mono tabular-nums">
                 Org baseline {kpis.baselineAttritionRate}% ·{' '}
                 <span
                   className={
@@ -576,12 +633,15 @@ export default function App() {
               </p>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-xl p-5 print-break-inside-avoid">
-              <p className="text-xs font-medium text-slate-500">Avg. Tenure of Leavers</p>
-              <p className="text-3xl font-mono font-bold tabular-nums text-slate-900 mt-1.5">
+            <div className="bg-white border border-slate-200/90 hover:border-slate-300 transition-colors rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] print-break-inside-avoid">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-medium text-slate-500">Avg. Tenure of Leavers</p>
+                <Clock className="w-4 h-4 text-slate-400" aria-hidden="true" />
+              </div>
+              <p className="text-3xl font-mono font-bold tabular-nums text-slate-900 mt-2">
                 {kpis.avgTenureLeavers} <span className="text-lg font-normal text-slate-500">yrs</span>
               </p>
-              <p className="text-xs text-slate-500 mt-2 font-mono tabular-nums">
+              <p className="text-xs text-slate-500 mt-2.5 font-mono tabular-nums">
                 Rating 4–5 exit rate:{' '}
                 <strong className="text-slate-800">{kpis.highPerformerAttritionRate}%</strong>
               </p>

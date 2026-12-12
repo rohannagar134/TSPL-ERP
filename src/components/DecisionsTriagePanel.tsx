@@ -143,7 +143,7 @@ export const DecisionsTriagePanel: React.FC<DecisionsTriagePanelProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Left: Cohort Structural Triage */}
-        <article className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between">
+        <article className="bg-white border border-slate-200/90 hover:border-slate-300 transition-colors rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col justify-between">
           <div>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -325,7 +325,7 @@ export const DecisionsTriagePanel: React.FC<DecisionsTriagePanelProps> = ({
         </article>
 
         {/* Right: Anonymized Exit-Interview Note Triage */}
-        <article className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between">
+        <article className="bg-white border border-slate-200/90 hover:border-slate-300 transition-colors rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col justify-between">
           <div>
             <h3 className="text-base font-semibold text-slate-900">
               Anonymized Exit-Interview Note Classifier

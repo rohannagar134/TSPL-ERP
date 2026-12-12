@@ -201,7 +201,7 @@ export const DataExportDesk: React.FC<DataExportDeskProps> = ({
       </div>
 
       {/* Workforce Data Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      <div className="bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
         <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative">
@@ -367,7 +367,7 @@ export const DataExportDesk: React.FC<DataExportDeskProps> = ({
       </div>
 
       {/* Firebase Realtime Database Sync Panel */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+      <div className="bg-white border border-slate-200/90 hover:border-slate-300 transition-colors rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
@@ -474,7 +474,7 @@ export const DataExportDesk: React.FC<DataExportDeskProps> = ({
       </div>
 
       {/* Optional Make.com Human-Approved Retention Note Connector */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5">
+      <div className="bg-white border border-slate-200/90 hover:border-slate-300 transition-colors rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
           <div>
             <h3 className="text-base font-semibold text-slate-900">

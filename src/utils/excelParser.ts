@@ -330,6 +330,8 @@ export function exportStoryBriefTxt(
   const lines = [
     'ATTRITIONLENS: HR ATTRITION STORY BRIEF',
     '======================================',
+    'Submitted by: Rohan Nagar | Roll No.: M24BBAU0134 | Programme: BBA, Semester 5',
+    'Course: MBBA 3070L (Business Storytelling) | Faculty: Dr. Saumendra Mohanty',
     `Selection: ${scopeLabel}`,
     `Period: ${dateRangeLabel}`,
     `Headcount: ${kpis.headcount} | Exits: ${kpis.exits} | Attrition Rate: ${kpis.attritionRate}% | Voluntary Share: ${kpis.voluntarySharePct}% | Avg Leaver Tenure: ${kpis.avgTenureLeavers} yrs`,
